@@ -1,0 +1,85 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Training artifacts
+checkpoints/
+logs/
+wandb/
+*.pth
+*.pt
+*.ckpt
+
+# Data (too large for git)
+data/imagenet*/
+data/synthetic*/
+data/*.tar
+data/*.tar.gz
+data/*.zip
+
+# Keep metadata files
+!data/metadata/
+!data/*.json
+
+# Temporary files
+*.tmp
+.cache/
+temp/
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# Keep PDFs in final_report
+!final_report/*.pdf
+!final_report/figures/*.pdf
+
+# Results
+results/
+*.pkl
+*.pickle
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# OS
+Thumbs.db

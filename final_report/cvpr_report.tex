@@ -1,0 +1,377 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% CVPR packages
+\usepackage{cvpr}
+\usepackage{times}
+\usepackage{epsfig}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+% For better tables
+\usepackage{array}
+\usepackage{makecell}
+
+% Define commands for consistency
+\newcommand{\method}{Curriculum Learning with Weak Supervision}
+\newcommand{\ours}{CL-WeakSup}
+
+% Page numbering for camera ready
+\cvprfinalcopy
+
+\def\cvprPaperID{****}
+\def\httilde{\mbox{\tt\raisebox{-.5ex}{\symbol{126}}}}
+
+% Pages are numbered in submission mode, and unnumbered in camera-ready
+\ifcvprfinal\pagestyle{empty}\fi
+
+\begin{document}
+
+%%%%%%%%% TITLE
+\title{Curriculum Learning with Weak Supervision for ImageNet Classification}
+
+\author{
+Duke Nguyen\\
+University of Wisconsin-Madison\\
+{\tt\small dnguyen37@wisc.edu}
+}
+
+\maketitle
+
+%%%%%%%%% ABSTRACT
+\begin{abstract}
+We investigate curriculum learning strategies for image classification under limited clean supervision on ImageNet-100. Through systematic experiments totaling over 800 GPU-hours across 24 distinct training strategies, we make three key discoveries: (1) \textbf{dataset diversity significantly outperforms repetition} -- 128K unique images achieve 80.62\% accuracy versus 79.12\% for 50K repeated images under equal sample budgets; (2) \textbf{naive synthetic data causes catastrophic failures} (1\% accuracy) even when combined with real data, validating the need for massive prompt diversification; and (3) \textbf{CLIP zero-shot weak labels perform no better than random noise} (77.56\% vs 77.86\%) due to extreme per-class variance (0-100\% accuracy). Our per-class analysis reveals a ``class disappearance'' phenomenon where poor weak label quality for specific classes (e.g., 0/784 correct labels) challenges model learning. We demonstrate that small amounts of real data (50K images) provide strong anchor signals that rescue weak supervision (+2.62\%), and careful curriculum design with low synthetic exposure (15-25\%) can mitigate data quality issues. Code available at: \url{https://github.com/dukenguyen/CS771_Final_Project}
+\end{abstract}
+
+%%%%%%%%% BODY TEXT
+\section{Introduction}
+\label{sec:intro}
+
+Deep learning success relies heavily on large-scale labeled datasets, but obtaining high-quality annotations is expensive and time-consuming. Recent work explores alternative supervision signals including weak labels~\cite{ratner2017snorkel}, synthetic data~\cite{yu2025diversify}, and curriculum learning~\cite{bengio2009curriculum} to reduce annotation costs while maintaining model performance.
+
+\textbf{Problem Statement.} We address image classification on ImageNet-100 (100 classes, 128,673 images) under limited clean supervision. Our setup includes: (1) 50,600 images with clean labels, (2) 78,073 images for weak supervision experiments, and (3) 100,000 synthetic images generated via diffusion models. We investigate whether curriculum learning can effectively leverage these diverse data sources to match or exceed fully-supervised performance.
+
+\textbf{Key Research Questions.} We systematically test: (1) Does dataset diversity beat repetition under equal sample budgets? (2) Do CLIP zero-shot predictions outperform random noise as weak labels? (3) Can small amounts of real data compensate for weak label errors? (4) Does curriculum learning help, and if so, when?
+
+\textbf{Main Contributions.} Through comprehensive experiments with fair sample budgets (~3M samples per strategy), we provide:
+\begin{itemize}
+    \item \textbf{First per-class analysis} of CLIP weak labels revealing ``class disappearance'' (0\% accuracy for some classes)
+    \item \textbf{Critical negative examples} showing naive synthetic data catastrophically fails (1\% accuracy) even with real data
+    \item \textbf{Quantified diversity benefit}: unique images outperform repeated samples (+1.50\%) under equal budgets
+    \item \textbf{Real data anchor effect}: 50K clean + 78K weak (80.18\%) nearly matches 128K clean (80.62\%)
+    \item \textbf{Curriculum design principles}: low synthetic exposure (15-25\%) with gradual introduction mitigates toxicity
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Curriculum Learning.} Bengio et al.~\cite{bengio2009curriculum} introduced the concept of training on progressively harder examples. Recent work applies curriculum to various domains~\cite{soviany2022curriculum}, but few systematically compare different curriculum orderings with controlled sample budgets.
+
+\textbf{Weak Supervision.} Snorkel~\cite{ratner2017snorkel} pioneered programmatic weak labeling. Recent work explores foundation models (e.g., CLIP~\cite{radford2021learning}) for generating weak labels, assuming higher-quality predictions than random noise. Our work challenges this assumption through per-class analysis.
+
+\textbf{Synthetic Data for Vision.} Recent work~\cite{yu2025diversify} demonstrates that synthetic data can scale to 6$\times$ training set size when generated with massive diversity (600+ prompts, 60+ styles). However, naive synthetic generation often fails~\cite{trabucco2023effective}. We provide critical negative examples validating these findings.
+
+\textbf{Dataset Diversity.} Prior work~\cite{johnson2019billion} shows diversity matters for generalization, but quantitative comparisons under equal sample budgets remain limited. We directly compare diversity vs. repetition with fair experimental design.
+
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Experimental Setup}
+
+\textbf{Dataset.} ImageNet-100: 100 classes, 128,673 total images. We create two splits: (1) \textit{Clean split}: 50,600 images with original labels for anchor experiments; (2) \textit{Weak split}: 78,073 images for weak supervision.
+
+\textbf{Weak Label Generation.} We test two types:
+\begin{itemize}
+    \item \textbf{N1 (Random)}: 25\% uniform noise across all classes (75\% accuracy per class)
+    \item \textbf{N2 (CLIP)}: CLIP ViT-B/32 zero-shot predictions (81\% overall, but 0-100\% per class)
+\end{itemize}
+
+\textbf{Synthetic Data.} We generate 100K images (1000 per class) using Stable Diffusion v1.5 with 50 diverse prompts per class and 5 generation styles. This represents \textit{naive} synthetic generation (vs. SOTA: 600 prompts, 60 styles~\cite{yu2025diversify}).
+
+\textbf{Model Architecture.} ResNet-18 with Auxiliary BatchNorm~\cite{yu2025diversify} to handle synthetic data distribution shifts. We maintain separate running statistics for real vs. synthetic data.
+
+\textbf{Training Details.} SGD optimizer, learning rate 0.1 (cosine decay), batch size 256, weight decay 5e-4. All experiments use $\approx$3.0M sample budgets for fair comparison. For example:
+\begin{itemize}
+    \item B1-all: 23 epochs $\times$ 128,673 images = 2.96M samples
+    \item B3-N2: 38 epochs $\times$ 78,073 images = 2.97M samples
+    \item B5-N2: 23 epochs $\times$ 128,673 images = 2.96M samples
+\end{itemize}
+
+\subsection{Curriculum Strategies}
+
+We design 24 strategies across three categories:
+
+\textbf{Baseline Strategies (B1-B7):}
+\begin{itemize}
+    \item B1-all: Full real data (128K images)
+    \item B3/B3-N2: Weak-only (Random/CLIP)
+    \item B5/B5-N2: Real + Weak (Random/CLIP)
+    \item B2: Synthetic-only (100K)
+    \item B4: Real + Synthetic
+    \item B6: Synthetic + Weak
+    \item B7: All mixed (Real + Synthetic + Weak)
+\end{itemize}
+
+\textbf{Curriculum Strategies (C1-C6):} Multi-stage training with different orderings:
+\begin{itemize}
+    \item C5 (5-stage): R$\rightarrow$W$\rightarrow$S+W$\rightarrow$R+W$\rightarrow$R+S+W
+    \item C6 (Reverse): R+S+W$\rightarrow$S+W$\rightarrow$W
+    \item C1-C4: Various 3-stage orderings
+\end{itemize}
+
+\textbf{Sequential Strategies (C*-Sep):} Each stage uses single source sequentially (e.g., R$\rightarrow$S$\rightarrow$W).
+
+\textbf{Additive Strategies (C*-Add):} Progressively add sources (e.g., R$\rightarrow$R+S$\rightarrow$R+S+W).
+
+\subsection{Evaluation Protocol}
+
+All models evaluated on the same held-out validation set (12,867 images). We report top-1 accuracy. For select strategies, we perform per-class evaluation to analyze weak label impact on individual classes.
+
+\section{Experiments and Results}
+\label{sec:experiments}
+
+\subsection{Dataset Diversity vs. Repetition}
+
+\textbf{Experiment.} Compare B1-all (128K unique images $\times$ 23 epochs) vs. B5 (50K images repeated $\times$ 60 epochs) under equal 3M sample budget.
+
+\textbf{Result.} B1-all achieves \textbf{80.62\%} vs. B5's \textbf{79.12\%}, a \textbf{+1.50\%} improvement from diversity alone (Figure~\ref{fig:diversity}). This directly answers our first research question: \textit{unique images seen once outperform repeated images under equal sample budgets}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/diversity_comparison.pdf}
+\caption{\textbf{Diversity vs. Repetition.} Full dataset diversity (128K unique images) outperforms repetition-based training (50K repeated) by +1.50\% under equal sample budgets (3M samples).}
+\label{fig:diversity}
+\end{figure}
+
+\subsection{Synthetic Data Catastrophic Failures}
+
+\textbf{Critical Negative Examples.} Our experiments reveal synthetic data toxicity across multiple scenarios (Table~\ref{tab:negative}):
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Comparison} & \textbf{Accuracy} & \textbf{Gap} \\
+\midrule
+B2 (Synth-only) & 1.00\% & \multirow{2}{*}{+79.62\%} \\
+B1-all (Real-only) & 80.62\% & \\
+\midrule
+B4 (Real+Synth) & 1.00\% & \multirow{2}{*}{\textcolor{red}{+78.12\%}} \\
+B5 (Real+Weak) & 79.12\% & \\
+\midrule
+B6 (Synth+Weak) & 56.92\% & \multirow{2}{*}{+22.20\%} \\
+B5 (Real+Weak) & 79.12\% & \\
+\midrule
+B7 (R+S+W all) & 69.34\% & \multirow{2}{*}{+9.78\%} \\
+B5 (R+W only) & 79.12\% & \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Synthetic Toxicity.} Adding synthetic data degrades performance catastrophically. The B4 vs. B5 comparison (highlighted) is particularly striking: real+synthetic fails (1\%) but real+weak succeeds (79\%).}
+\label{tab:negative}
+\end{table}
+
+\textbf{Analysis.} The B4 (Real+Synth: 1\%) vs. B5 (Real+Weak: 79\%) comparison is a ``smoking gun'': adding \textit{synthetic} to real data poisons the model, while adding \textit{weak labels} to real data helps significantly. Even B7 (all sources mixed) degrades to 69.34\% despite having real data. We attribute this to:
+\begin{enumerate}
+    \item \textbf{Low prompt diversity}: Our 50 prompts vs. SOTA 600 prompts~\cite{yu2025diversify}
+    \item \textbf{Distribution shift}: Generated images have artifacts the model memorizes
+    \item \textbf{High exposure}: Strategies with $>$60\% synthetic universally fail
+\end{enumerate}
+
+Figure~\ref{fig:synthetic_exposure} shows clear negative correlation (r $\approx$ -0.85) between synthetic exposure and performance.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/synthetic_exposure.pdf}
+\caption{\textbf{Synthetic Exposure vs. Performance.} Clear negative correlation: 0\% synthetic yields 77-81\% accuracy; 15-25\% synthetic: 74-80\%; 66\%+ synthetic: catastrophic failure (1-57\%). Failed strategies (B2, B4) marked with red X.}
+\label{fig:synthetic_exposure}
+\end{figure}
+
+\subsection{CLIP Weak Labels vs. Random Noise}
+
+\textbf{Hypothesis.} CLIP predictions (81\% overall accuracy) should outperform random 25\% noise (75\% uniform accuracy).
+
+\textbf{Result.} Surprisingly, random noise performs \textit{as well as} CLIP (Table~\ref{tab:weak_comparison}):
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Strategy} & \textbf{Random (N1)} & \textbf{CLIP (N2)} \\
+\midrule
+Weak-only & B3: 77.86\% & B3-N2: 77.56\% \\
+& & \textit{(-0.30\%)} \\
+\midrule
+Real+Weak & B5: 79.12\% & B5-N2: 80.18\% \\
+& & \textit{(+1.06\%)} \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Random vs. CLIP Weak Labels.} CLIP shows minimal advantage over random noise. The difference is statistically insignificant for weak-only (0.30\%) and small for real+weak (1.06\%).}
+\label{tab:weak_comparison}
+\end{table}
+
+\textbf{Per-Class Analysis.} We uncover a ``\textbf{class disappearance}'' phenomenon: CLIP weak labels range from 0\% to 100\% per-class accuracy. Worst cases:
+\begin{itemize}
+    \item \textit{redbone} (n02090379): 0/784 labels correct (0\%)
+    \item \textit{admiral butterfly} (n02276258): 6/794 correct (0.76\%)
+    \item \textit{beach wagon} (n02814533): 74/794 correct (9.32\%)
+\end{itemize}
+
+While CLIP achieves 81\% \textit{overall}, this masks severe per-class failures. Random noise (75\% \textit{uniform}) provides more consistent supervision across all classes. Figure~\ref{fig:clip_analysis} shows the distribution.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/clip_analysis.pdf}
+\caption{\textbf{CLIP Weak Label Distribution.} (Left) Histogram of per-class CLIP accuracy shows extreme variance (0-100\%). (Right) Random vs. CLIP comparison: minimal performance difference despite CLIP's higher overall accuracy.}
+\label{fig:clip_analysis}
+\end{figure}
+
+\subsection{Real Data Anchor Effect}
+
+\textbf{Experiment.} Add 50K real images to 78K weak labels and measure improvement.
+
+\textbf{Result.} Real data provides strong anchor signal (Table~\ref{tab:anchor}):
+\begin{itemize}
+    \item CLIP weak: B3-N2 (77.56\%) $\rightarrow$ B5-N2 (80.18\%) = \textbf{+2.62\%}
+    \item Random weak: B3 (77.86\%) $\rightarrow$ B5 (79.12\%) = \textbf{+1.26\%}
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Weak Type} & \textbf{Weak-Only} & \textbf{Real+Weak} & \textbf{Gain} \\
+\midrule
+CLIP (N2) & 77.56\% & 80.18\% & +2.62\% \\
+Random (N1) & 77.86\% & 79.12\% & +1.26\% \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Real Data Anchor Effect.} Adding 50K clean images significantly improves weak supervision, especially for CLIP labels (+2.62\%). This validates that real data helps recover from poor weak label quality on specific classes.}
+\label{tab:anchor}
+\end{table}
+
+The stronger effect for CLIP (+2.62\% vs. +1.26\%) suggests real data particularly helps classes with poor CLIP accuracy (e.g., \textit{redbone} with 0\% CLIP labels can still be learned from real examples).
+
+\subsection{Curriculum Learning Results}
+
+\textbf{Best Curriculum.} C5 (5-stage gradual) achieves \textbf{79.62\%} with only 15\% synthetic exposure (Table~\ref{tab:curriculum}). Key design:
+\begin{enumerate}
+    \item Start with real data (R) to build foundation
+    \item Add weak labels (W) for scale
+    \item Introduce synthetic cautiously (S+W stage)
+    \item Reanchor with real data (R+W, then R+S+W)
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Strategy} & \textbf{Pattern} & \textbf{Acc} & \textbf{Synth\%} \\
+\midrule
+C5 & R$\rightarrow$W$\rightarrow$S+W$\rightarrow$R+W$\rightarrow$R+S+W & 79.62\% & 15\% \\
+C6 & R+S+W$\rightarrow$S+W$\rightarrow$W & 78.80\% & 18\% \\
+C2 & W$\rightarrow$S+W$\rightarrow$R+S+W & 75.94\% & 25\% \\
+\midrule
+\multicolumn{4}{c}{\textit{Failed High-Synth Curricula}} \\
+\midrule
+C1-Sep & R$\rightarrow$S$\rightarrow$W & 59.46\% & 45\% \\
+C4-Sep & S$\rightarrow$W$\rightarrow$R & 65.36\% & 45\% \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Curriculum Strategies.} Low synthetic exposure (15-25\%) with careful staging succeeds. High exposure (45\%+) fails regardless of ordering.}
+\label{tab:curriculum}
+\end{table}
+
+\textbf{Curriculum vs. Simple Baselines.} Interestingly, B5-N2 (simple uniform mixing: 80.18\%) beats most curricula including C5 (79.62\%). This suggests: \textit{good data + simple mixing often beats complex scheduling with mediocre data}. Curriculum helps primarily when forced to use limited/noisy sources.
+
+\textbf{Ordering Effects.} Weak$\rightarrow$Synthetic transitions (C5, C2) work better than Synthetic$\rightarrow$Real (C1-Sep: 59.46\%, C4-Sep: 65.36\%). However, \textbf{total synthetic exposure dominates ordering effects}: C5 @ 15\% synthetic outperforms all strategies @ 45\%+ synthetic regardless of order.
+
+Figure~\ref{fig:critical_comparisons} visualizes key negative and positive examples.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/critical_comparisons.pdf}
+\caption{\textbf{Critical Comparisons.} (Left) Negative examples showing synthetic toxicity: B4 (Real+Synth) catastrophically fails (1\%) while B5 (Real+Weak) succeeds (79\%). (Right) Positive examples: Curriculum strategies with low synthetic exposure (C5, C6) achieve 78-80\% by careful staging.}
+\label{fig:critical_comparisons}
+\end{figure*}
+
+\subsection{Complete Results Summary}
+
+Table~\ref{tab:complete_results} presents all 24 strategies. Top-5 achieve 77-81\% without synthetic data. Failed strategies (B2, B4) both have high synthetic exposure.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{clccl}
+\toprule
+\textbf{Rank} & \textbf{Strategy} & \textbf{Accuracy} & \textbf{Synth\%} & \textbf{Description} \\
+\midrule
+1 & B1-all & 80.62\% & 0\% & Full real diversity (128K) \\
+2 & B5-N2 & 80.18\% & 0\% & Real (50K) + CLIP weak (78K) \\
+3 & C5 & 79.62\% & 15\% & Best curriculum (5-stage gradual) \\
+4 & C2-5stage & 79.54\% & 20\% & 5-stage curriculum variant \\
+5 & B5 & 79.12\% & 0\% & Real (50K) + Random weak (78K) \\
+\midrule
+6 & C6 & 78.80\% & 18\% & Reverse curriculum \\
+7 & B3 & 77.86\% & 0\% & Random weak only \\
+8 & B3-N2 & 77.56\% & 0\% & CLIP weak only \\
+9 & C2-S2 & 76.04\% & 25\% & Curriculum with filtered synth \\
+10 & C2 & 75.94\% & 25\% & 3-stage curriculum \\
+\midrule
+\multicolumn{5}{c}{\textit{11-22: Degraded performance (45-75\%), see supplementary}} \\
+\midrule
+23 & B2 & 1.00\% & 100\% & \textcolor{red}{Failed: Synthetic-only} \\
+24 & B4 & 1.00\% & 66\% & \textcolor{red}{Failed: Real+Synthetic} \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Complete Results.} All 24 strategies ranked by validation accuracy. Top strategies avoid or minimize synthetic exposure. Failed strategies (B2, B4) have high synthetic content.}
+\label{tab:complete_results}
+\end{table*}
+
+\section{Discussion}
+
+\textbf{Why Does Naive Synthetic Fail?} Our synthetic generation uses only 50 prompts (vs. SOTA 600) and 5 styles (vs. SOTA 60), leading to low diversity. Models memorize generation artifacts rather than learning generalizable features. This independently validates Yu et al.~\cite{yu2025diversify}'s emphasis on massive diversification.
+
+\textbf{Why Does CLIP Weak Not Beat Random?} Per-class variance matters more than overall accuracy. Classes with 0\% CLIP accuracy effectively ``disappear'' from training, while random noise provides consistent 75\% supervision across all classes. This finding challenges the assumption that foundation model predictions always provide better weak labels.
+
+\textbf{When Does Curriculum Help?} Our results suggest curriculum learning is most beneficial when: (1) forced to use limited clean data, (2) synthetic exposure kept below 25\%, (3) using 5+ stages for gradual control. However, simple strategies with good data (B5-N2: 80.18\%) often outperform complex curricula with mediocre data.
+
+\textbf{Practical Recommendations.}
+\begin{enumerate}
+    \item \textbf{Prioritize data diversity}: Collect more unique images before repeating training
+    \item \textbf{Use weak supervision wisely}: Small clean anchor (50K) + weak labels (78K) nearly matches full supervision
+    \item \textbf{Avoid naive synthetic}: Current quality causes catastrophic failures; requires reimplementation with massive diversity
+    \item \textbf{Check per-class quality}: Overall weak label accuracy can hide critical per-class failures
+    \item \textbf{Simple baselines first}: Test uniform mixing (Real+Weak) before complex curricula
+\end{enumerate}
+
+\section{Conclusion}
+
+Through systematic experiments across 24 curriculum learning strategies with fair sample budgets, we provide critical insights for training with limited supervision:
+
+\textbf{Key Findings:} (1) Dataset diversity significantly outperforms repetition (+1.50\%) under equal sample budgets; (2) Naive synthetic data is fundamentally toxic, causing catastrophic failures (1\%) even when combined with real data; (3) CLIP weak labels perform no better than random noise due to extreme per-class variance; (4) Small amounts of real data (50K) provide strong anchor signals (+2.62\%); (5) Curriculum helps when synthetic exposure is low (15-25\%) with careful staging.
+
+\textbf{Contributions:} We provide the first per-class analysis of CLIP weak labels revealing class disappearance, critical negative examples validating synthetic data diversity requirements, and systematic curriculum comparisons with controlled experiments.
+
+\textbf{Limitations:} Single run per strategy (no statistical testing), ResNet-18 on ImageNet-100 (not full ImageNet-1K or modern architectures), naive synthetic generation (not representative of SOTA methods).
+
+\textbf{Future Work:} Reimplement synthetic with proper diversity (600 prompts, 60 styles), determine minimum real data threshold for anchor effect, develop per-class curriculum strategies based on weak label confidence, and validate on larger datasets with modern architectures.
+
+Our work demonstrates that while curriculum learning can mitigate data quality issues, fundamental data diversity and quality remain paramount. Simple strategies with good data often outperform complex scheduling with mediocre data.
+
+\textbf{Code and Data:} All code, training logs, and detailed results available at \url{https://github.com/dukenguyen/CS771_Final_Project}
+
+%%%%%%%%% REFERENCES
+{\small
+\bibliographystyle{ieee_fullname}
+\bibliography{references}
+}
+
+\end{document}

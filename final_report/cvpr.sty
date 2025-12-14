@@ -1,0 +1,116 @@
+% CVPR camera-ready style file
+% Based on the official CVPR style
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{cvpr}[2022/01/01 CVPR camera-ready style]
+
+% Process options
+\newif\if@cvprfinal
+\DeclareOption{final}{\@cvprfinaltrue}
+\DeclareOption{review}{\@cvprfinalfalse}
+\ExecuteOptions{final}
+\ProcessOptions\relax
+
+% Page layout
+\setlength\topmargin{-0.3in}
+\setlength\oddsidemargin{-0.25in}
+\setlength\evensidemargin{-0.25in}
+\setlength\textheight{9.0in}
+\setlength\textwidth{7.0in}
+\setlength\columnsep{0.33in}
+\setlength\headheight{0pt}
+\setlength\headsep{0pt}
+
+% Fonts
+\renewcommand{\normalsize}{\fontsize{10}{11}\selectfont}
+\renewcommand{\small}{\fontsize{9}{10}\selectfont}
+\renewcommand{\footnotesize}{\fontsize{8}{9}\selectfont}
+\renewcommand{\Large}{\fontsize{14}{17}\selectfont}
+\renewcommand{\LARGE}{\fontsize{17}{20}\selectfont}
+
+% Title format
+\renewcommand\maketitle{\par
+  \begingroup
+    \renewcommand\thefootnote{\@fnsymbol\c@footnote}%
+    \def\@makefnmark{\rlap{\@textsuperscript{\normalfont\@thefnmark}}}%
+    \long\def\@makefntext##1{\parindent 1em\noindent
+            \hb@xt@1.8em{%
+                \hss\@textsuperscript{\normalfont\@thefnmark}}##1}%
+    \newpage
+    \global\@topnum\z@
+    \@maketitle
+    \@thanks
+  \endgroup
+  \setcounter{footnote}{0}%
+  \global\let\thanks\relax
+  \global\let\maketitle\relax
+  \global\let\@maketitle\relax
+  \global\let\@thanks\@empty
+  \global\let\@author\@empty
+  \global\let\@date\@empty
+  \global\let\@title\@empty
+  \global\let\title\relax
+  \global\let\author\relax
+  \global\let\date\relax
+  \global\let\and\relax
+}
+
+\def\@maketitle{%
+  \newpage
+  \null
+  \vskip 0.5em%
+  \begin{center}%
+  \let \footnote \thanks
+    {\LARGE \@title \par}%
+    \vskip 1em%
+    {\large
+      \lineskip .5em%
+      \begin{tabular}[t]{c}%
+        \@author
+      \end{tabular}\par}%
+  \end{center}%
+  \par
+  \vskip 1.0em}
+
+% Abstract
+\renewenvironment{abstract}{%
+  \small
+  \begin{center}%
+    {\bfseries Abstract}%
+  \end{center}%
+  \quotation
+}{%
+  \endquotation
+}
+
+% Section formatting
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+                                   {-3.5ex \@plus -1ex \@minus -.2ex}%
+                                   {2.3ex \@plus.2ex}%
+                                   {\normalfont\Large\bfseries}}
+
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+                                     {-3.25ex\@plus -1ex \@minus -.2ex}%
+                                     {1.5ex \@plus .2ex}%
+                                     {\normalfont\large\bfseries}}
+
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+                                     {-3.25ex\@plus -1ex \@minus -.2ex}%
+                                     {1.5ex \@plus .2ex}%
+                                     {\normalfont\normalsize\bfseries}}
+
+% Captions
+\long\def\@makecaption#1#2{%
+  \vskip\abovecaptionskip
+  \sbox\@tempboxa{\small #1: #2}%
+  \ifdim \wd\@tempboxa >\hsize
+    \small #1: #2\par
+  \else
+    \global \@minipagefalse
+    \hb@xt@\hsize{\hfil\box\@tempboxa\hfil}%
+  \fi
+  \vskip\belowcaptionskip}
+
+% Final copy command
+\newcommand{\cvprfinalcopy}{\@cvprfinaltrue}
+
+\endinput
